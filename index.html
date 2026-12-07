@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulateur EFCS — Soins médicaux 2 (181-A36-SF)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 20px;
+    }
+    .container { max-width: 880px; margin: 0 auto; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 12px; margin-bottom: 20px;
+      padding-bottom: 14px; border-bottom: 1px solid var(--border);
+    }
+    h1 { font-size: 1.35rem; margin: 0; }
+    .badge {
+      background: #1d4ed8; color: #dbeafe; padding: 4px 10px;
+      border-radius: 999px; font-size: 0.8rem; font-weight: 600;
+    }
+    .nav {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px;
+    }
+    .nav button {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem;
+    }
+    .nav button.active {
+      background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 700;
+    }
+    .nav button.done { border-color: var(--ok); }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px; margin-bottom: 16px;
+    }
+    .vitals {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px; margin: 14px 0;
+    }
+    .vital {
+      background: #0f172a; border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 12px; font-size: 0.88rem;
+    }
+    .vital span { display: block; color: var(--muted); font-size: 0.75rem; }
+    .options { display: grid; gap: 8px; margin-top: 12px; }
+    .opt {
+      display: flex; align-items: flex-start; gap: 10px;
+      background: #0f172a; border: 1px solid var(--border);
+      padding: 10px 12px; border-radius: 8px; cursor: pointer;
+    }
+    .opt:hover { border-color: var(--accent); }
+    .opt.correct { border-color: var(--ok); background: rgba(34, 197, 94, 0.12); }
+    .opt.wrong { border-color: var(--bad); background: rgba(239, 68, 68, 0.12); }
+    .actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+    .btn-primary {
+      background: var(--accent); color: #0f172a; border: none;
+      padding: 10px 18px; border-radius: 8px; font-weight: 700; cursor: pointer;
+    }
+    .btn-secondary {
+      background: transparent; color: var(--text); border: 1px solid var(--border);
+      padding: 10px 16px; border-radius: 8px; cursor: pointer;
+    }
+    .feedback {
+      margin-top: 16px; padding: 14px; border-radius: 8px;
+      border: 1px solid var(--border); background: #0f172a;
+      display: none;
+    }
+    .feedback.show { display: block; }
+    .score-bar { font-size: 0.9rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>🚑 Simulateur EFCS — Soins médicaux 2</h1>
+        <div class="score-bar" id="scoreBar">Score global : 0 / 10 cas complétés</div>
+      </div>
+      <span class="badge">PICPSP 2026 • F407</span>
+    </header>
+
+    <div class="nav" id="nav"></div>
+    <div class="card" id="stage"></div>
+  </div>
+
+  <script>
+    const CASES = [
+      {
+        title: "Cas 1 : Choc anaphylactique",
+        vignette: "Femme, 28 ans (62 kg), a mangé des crevettes il y a 20 min. Voix rauque, urticaire généralisée, sibilances bilatérales.",
+        vitals: { "État": "A (Alerte)", "FR": "28 /min", "SpO₂": "91 %", "FC": "124 /min", "TA": "86/54 mmHg" },
+        question: "Quelle est ta PREMIÈRE action pharmacologique et sa posologie exacte ?",
+        options: [
+          { text: "Épinéphrine 0,5 mg IM (vaste externe), réévaluer q 5 min (détérioration) / q 10 min (stagnation), aucun max", ok: true },
+          { text: "Salbutamol 5 mg en nébulisation immédiate avant l'épinéphrine", ok: false },
+          { text: "Épinéphrine 0,3 mg IM dans le deltoïde, maximum 2 doses", ok: false },
+          { text: "Épinéphrine 5 mg nébulisée en dose unique", ok: false }
+        ],
+        rationale: "Anaphylaxie + ≥ 50 kg = Épinéphrine 0,5 mg IM dans le vaste externe en priorité absolue. Aucun maximum ; répéter q 5 min si détérioration ou q 10 min si stagnation en changeant de site."
+      },
+      {
+        title: "Cas 2 : Dyspnée cardiaque (OAP)",
+        vignette: "Homme, 74 ans (80 kg), orthopnée sévère depuis 1 h, crépitants aux 2/3 des champs pulmonaires, diaphorèse. Aucun IPDE-5.",
+        vitals: { "État": "A (Alerte)", "FR": "32 /min", "SpO₂": "86 %", "FC": "118 /min", "TA": "184/102 mmHg" },
+        question: "Quelle conduite thérapeutique correspond au PICPSP 2026 ?",
+        options: [
+          { text: "ECG 12D + Nitroglycérine 0,4 mg SL q 5 min (nombre illimité tant que TAS ≥ 100) + CPAP", ok: true },
+          { text: "Nitroglycérine 0,4 mg SL max 4 doses puis arrêter", ok: false },
+          { text: "Salbutamol 5 mg + Ipratropium 500 µg en nébulisation continue", ok: false },
+          { text: "AAS 320 mg PO uniquement, sans nitroglycérine", ok: false }
+        ],
+        rationale: "En dyspnée d'origine cardiaque (OAP) avec TAS ≥ 160 et état A/V : Nitroglycérine 0,4 mg SL q 5 min sans limite de doses (contrairement à l'ischémie qui a un max de 4 doses sans amélioration) + CPAP."
+      },
+      {
+        title: "Cas 3 : Douleur thoracique + Piège IPDE-5",
+        vignette: "Homme, 59 ans (85 kg), douleur rétrosternale constrictive 8/10 depuis 30 min. A pris du sildénafil (Viagra) il y a 6 heures.",
+        vitals: { "État": "A (Alerte)", "FR": "20 /min", "SpO₂": "97 %", "FC": "92 /min", "TA": "142/88 mmHg" },
+        question: "Que dois-tu administrer ?",
+        options: [
+          { text: "AAS 320 mg PO (4 × 80 mg à croquer) + ECG 12D ; Nitroglycérine CONTRE-INDIQUÉE", ok: true },
+          { text: "AAS 320 mg PO + Nitroglycérine 0,4 mg SL car la TA est à 142/88", ok: false },
+          { text: "Nitroglycérine 0,4 mg SL seule sans AAS", ok: false },
+          { text: "Aucune médication, transport immédiat uniquement", ok: false }
+        ],
+        rationale: "Prise d'IPDE-5 récente = contre-indication absolue à la Nitroglycérine (risque d'hypotension réfractaire). Donner AAS 320 mg PO à croquer et faire l'ECG 12D."
+      },
+      {
+        title: "Cas 4 : Asthme sévère < 40 ans",
+        vignette: "Femme, 26 ans (58 kg), crise d'asthme sévère, incapable de parler, murmure vésiculaire très diminué. Aucun ATCD cardiaque.",
+        vitals: { "État": "V (Somnolente)", "FR": "36 /min", "SpO₂": "84 %", "FC": "132 /min", "TA": "118/74 mmHg" },
+        question: "Quel protocole complet s'applique ici ?",
+        options: [
+          { text: "Masque médical + Salbutamol 5 mg + Ipratropium 500 µg en néb. continue (tube en T) + Épinéphrine 0,5 mg IM (dose unique)", ok: true },
+          { text: "Salbutamol 800 µg en aérosol-doseur seul sans masque", ok: false },
+          { text: "Épinéphrine 5 mg nébulisée en dose unique", ok: false },
+          { text: "Salbutamol + Ipratropium q 10 min sans épinéphrine", ok: false }
+        ],
+        rationale: "Insuffisance respiratoire (V + hypoxémie + murmure diminué) chez asthmatique < 40 ans sans MCAS : nébulisation continue Salbutamol + Ipratropium (tube en T car V, masque médical obligatoire) + Épinéphrine 0,5 mg IM dose unique."
+      },
+      {
+        title: "Cas 5 : Stridor pédiatrique",
+        vignette: "Enfant de 3 ans (15 kg), toux aboyante, tirage sus-sternal et stridor inspiratoire audible au repos.",
+        vitals: { "État": "A (Agité)", "FR": "34 /min", "SpO₂": "92 %", "FC": "138 /min", "TA": "95/60 mmHg" },
+        question: "Quelle molécule, dose et voie choisis-tu ?",
+        options: [
+          { text: "Épinéphrine nébulisée 5 mg (5 ml non diluée) à 6 L/min, dose unique", ok: true },
+          { text: "Épinéphrine 0,15 mg IM dans le vaste externe", ok: false },
+          { text: "Salbutamol 2,5 mg nébulisé + Ipratropium 250 µg", ok: false },
+          { text: "Épinéphrine nébulisée 2,5 mg q 10 min (max 3 doses)", ok: false }
+        ],
+        rationale: "Dyspnée laryngée avec stridor (≥ 3 mois + détresse/insuffisance) : Épinéphrine nébulisée 5 mg (5 ml non diluée) en dose unique (début d'action ~1 min)."
+      },
+      {
+        title: "Cas 6 : Hypoglycémie + Exclusion PO",
+        vignette: "Homme, 42 ans (75 kg), diabétique type 1 avec pompe à insuline, confus et agité.",
+        vitals: { "État": "V (Confus/agité)", "FR": "18 /min", "SpO₂": "98 %", "FC": "108 /min", "Glycémie": "2,3 mmol/L" },
+        question: "Quelle est la conduite sécuritaire ?",
+        options: [
+          { text: "Exclusion PO → Baqsimi 3 mg IN (ou Glucagon 1 mg IM vaste externe) + gérer la pompe à insuline", ok: true },
+          { text: "Insta-Glucose 24 g PO lentement dans la joue", ok: false },
+          { text: "Glucagon 0,5 mg IM car il pèse 75 kg", ok: false },
+          { text: "Attendre 15 min avant de traiter", ok: false }
+        ],
+        rationale: "Confusion/agitation = critère d'exclusion absolu de la voie PO ! Utiliser Baqsimi 3 mg IN (≥ 4 ans) ou Glucagon 1 mg IM (≥ 25 kg), puis réévaluer à 15 min."
+      },
+      {
+        title: "Cas 7 : Déficit neurologique aigu (AVC)",
+        vignette: "Femme, 68 ans (65 kg), faiblesse subite du bras droit et dysarthrie depuis 1 h 30.",
+        vitals: { "État": "A (Alerte)", "FR": "18 /min", "SpO₂": "96 %", "TA": "168/92 mmHg", "Glycémie": "5,4 mmol/L" },
+        question: "Quel élément est VRAI pour la prise en charge ?",
+        options: [
+          { text: "Glycémie ≥ 3,0 confirmée → Cincinnati positif + vérifier admissibilité reperfusion (< 5 h) + exclusion PO", ok: true },
+          { text: "Donner AAS 320 mg PO immédiatement avant le transport", ok: false },
+          { text: "Donner Nitroglycérine 0,4 mg SL pour baisser la TA à 168/92", ok: false },
+          { text: "Omettre l'échelle de Cincinnati si la glycémie est normale", ok: false }
+        ],
+        rationale: "Toujours vérifier glycémie ≥ 3,0 mmol/L avant Cincinnati. Dysarthrie = trouble de déglutition envisagé → exclusion PO (jamais d'AAS en préhospitalier pour un AVC !). Viser centre AVC (< 5 h)."
+      },
+      {
+        title: "Cas 8 : Convulsions actives (Piège ≥ 70 ans)",
+        vignette: "Homme, 76 ans (82 kg), convulsions tonico-cloniques généralisées en cours depuis 6 minutes.",
+        vitals: { "État": "U (Inconscient)", "FR": "Irrégulière", "SpO₂": "89 %", "FC": "120 /min", "Âge": "76 ans" },
+        question: "Quelle dose initiale de Midazolam dois-tu administrer ?",
+        options: [
+          { text: "Midazolam 5 mg IN ou IM (l'âge ≥ 70 ans prime sur le poids !)", ok: true },
+          { text: "Midazolam 10 mg IN ou IM car il pèse 82 kg", ok: false },
+          { text: "Midazolam 2,5 mg IN en dose unique", ok: false },
+          { text: "Attendre 10 minutes totales de crise avant de traiter", ok: false }
+        ],
+        rationale: "Exception clé de l'Annexe I : pour le Midazolam, l'âge ≥ 70 ans prime sur le poids → 5 mg (au lieu de 10 mg). Répétition possible après 10 min à demi-dose (2,5 mg), max 2 doses."
+      },
+      {
+        title: "Cas 9 : Surdose opioïdes de rue",
+        vignette: "Homme, 31 ans (70 kg), inconscient dans une ruelle avec seringue à côté, myosis serré.",
+        vitals: { "État": "P (Douleur)", "FR": "5 /min", "SpO₂": "80 %", "FC": "62 /min", "TA": "104/66 mmHg" },
+        question: "Quelle est la séquence exacte ?",
+        options: [
+          { text: "Ventilation assistée (BVM + O₂) + Naloxone 0,8 mg IM/IN (q 3 min, 2 mg à la 4e dose)", ok: true },
+          { text: "Naloxone 0,4 mg IN seule sans ventilation assistée", ok: false },
+          { text: "Naloxone 2 mg IM dès la première dose", ok: false },
+          { text: "Naloxone 0,8 mg q 10 min", ok: false }
+        ],
+        rationale: "Assurer la ventilation immédiatement ! Substance de rue = Naloxone 0,8 mg IM/IN (0,4 mg si ordonnance), q 3 min, puis 2 mg à la 4e dose (ou en ACR)."
+      },
+      {
+        title: "Cas 10 : Douleur sévère + Vomissements",
+        vignette: "Femme, 45 ans (60 kg), colique néphrétique, douleur 8/10, 3 vomissements depuis 1 h. Alerte, sans trouble de déglutition.",
+        vitals: { "État": "A (Alerte)", "FR": "22 /min", "SpO₂": "98 %", "FC": "104 /min", "TA": "136/84 mmHg" },
+        question: "Quelle combinaison respecte le PICPSP 2026 ?",
+        options: [
+          { text: "Consentement explicite obligatoire → Ondansétron 8 mg PO + Fentanyl 90 µg (1,5 µg/kg) IN/IM", ok: true },
+          { text: "Fentanyl 100 µg IM sans consentement explicite car douleur 8/10", ok: false },
+          { text: "Ibuprofène 400 mg PO seul sans Ondansétron", ok: false },
+          { text: "Ondansétron 4 mg PO + Fentanyl 180 µg IN", ok: false }
+        ],
+        rationale: "Consentement explicite obligatoire pour Fentanyl et Ondansétron (conditions non vitales). Ondansétron 8 mg PO (≥ 30 kg, ≥ 2 vomissements) + Fentanyl 1,5 µg/kg × 60 kg = 90 µg IN/IM."
+      }
+    ];
+
+    let current = 0;
+    const completed = new Set();
+
+    function renderNav() {
+      const nav = document.getElementById("nav");
+      nav.innerHTML = "";
+      CASES.forEach((c, idx) => {
+        const b = document.createElement("button");
+        b.textContent = `Cas ${idx + 1}`;
+        b.className = (idx === current ? "active " : "") + (completed.has(idx) ? "done" : "");
+        b.onclick = () => { current = idx; renderStage(); renderNav(); };
+        nav.appendChild(b);
+      });
+      document.getElementById("scoreBar").textContent = `Score global : ${completed.size} / ${CASES.length} cas réussis`;
+    }
+
+    function renderStage() {
+      const c = CASES[current];
+      const stage = document.getElementById("stage");
+      const vitalsHtml = Object.entries(c.vitals)
+        .map(([k, v]) => `<div class="vital"><span>${k}</span><strong>${v}</strong></div>`)
+        .join("");
+
+      stage.innerHTML = `
+        <h2 style="margin-top:0">${c.title}</h2>
+        <p>${c.vignette}</p>
+        <div class="vitals">${vitalsHtml}</div>
+        <p><strong>${c.question}</strong></p>
+        <div class="options" id="opts">
+          ${c.options.map((o, i) => `
+            <label class="opt" data-idx="${i}">
+              <input type="radio" name="ans" value="${i}" />
+              <span>${o.text}</span>
+            </label>
+          `).join("")}
+        </div>
+        <div class="actions">
+          <button class="btn-primary" id="checkBtn">Valider la conduite</button>
+          <button class="btn-secondary" id="nextBtn">Cas suivant →</button>
+        </div>
+        <div class="feedback" id="fb"></div>
+      `;
+
+      document.getElementById("checkBtn").onclick = () => {
+        const sel = document.querySelector('input[name="ans"]:checked');
+        const fb = document.getElementById("fb");
+        if (!sel) {
+          fb.innerHTML = "⚠️ Choisis une option avant de valider.";
+          fb.classList.add("show");
+          return;
+        }
+        const idx = Number(sel.value);
+        const labels = document.querySelectorAll(".opt");
+        labels.forEach((el, i) => {
+          el.classList.remove("correct", "wrong");
+          if (c.options[i].ok) el.classList.add("correct");
+          else if (i === idx) el.classList.add("wrong");
+        });
+        if (c.options[idx].ok) {
+          completed.add(current);
+          fb.innerHTML = `✅ <strong>Exact !</strong> ${c.rationale}`;
+        } else {
+          fb.innerHTML = `❌ <strong>Attention au piège :</strong> ${c.rationale}`;
+        }
+        fb.classList.add("show");
+        renderNav();
+      };
+
+      document.getElementById("nextBtn").onclick = () => {
+        current = (current + 1) % CASES.length;
+        renderStage();
+        renderNav();
+      };
+    }
+
+    renderNav();
+    renderStage();
+  </script>
+</body>
+</html>
